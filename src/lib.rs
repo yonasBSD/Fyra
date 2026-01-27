@@ -5,10 +5,10 @@
 //!
 //! ## Quick Start
 //! ```no_run
-//! use fyra::{Shell, Config};
+//! use fyra::{Shell, ShellConfig};
 //!
 //! fn main() -> anyhow::Result<()> {
-//!     let shell = Shell::default();
+//!     let shell = Shell::new();
 //!     shell.process_ps1()?;
 //!     let inp = input::read_input()?;
 //!     shell.run(&inp)?;
@@ -16,21 +16,29 @@
 //! ```
 
 mod executor;
-pub mod input;
+mod input;
 
+use anyhow::Result;
+use rustyline::{
+    Config as RustyConfig, DefaultEditor, EditMode as RustyEditMode, config::Configurer,
+};
 use smart_default::SmartDefault as Default;
 
 /// Editing mode setting for the shell.
-#[derive(Clone, Default)]
+///
+/// Default: `EditMode::Emacs`
+#[derive(Clone, Copy, Default)]
 pub enum EditMode {
+    /// Emacs-like bindings for the shell (Default).
     #[default]
     Emacs,
-    Vim,
+    /// Vi-like bindings for the shell.
+    Vi,
 }
 
 /// Configuration settings for the Shell.
 #[derive(Clone, Default)]
-pub struct Config {
+pub struct ShellConfig {
     /// The prompt string of the shell.
     /// Default: `"$ "`
     #[default("$ ")]
@@ -46,31 +54,62 @@ pub struct Config {
     pub edit_mode: EditMode,
 }
 
-/// The actual struct for the Shell.
+/// The actual struct for the [Shell].
 ///
 /// # Example:
 /// ```
-/// let shell = Shell::default();
+/// let shell = Shell::new();
 /// ```
-#[derive(Clone, Default)]
 pub struct Shell {
-    config: Config,
+    config: ShellConfig,
+    editor: DefaultEditor,
 }
 
 impl Shell {
-    /// Creates a new instance of the shell
-    /// with non-default config values.
+    /// Creates a new instance of the [Shell]
+    /// with the default config values.
     ///
     /// # Example:
     /// ```
-    /// use fyra::{Config, EditMode, Shell};
-    /// let config = Config {
-    ///     ps1: String::from("> "),
-    ///     ..Config::default()
-    /// };
-    /// let shell = Shell::new(config);
+    /// use fyra::Shell;
+    /// let shell = Shell::new();
     /// ```
-    pub fn new(config: Config) -> Self {
-        Shell { config }
+    pub fn new() -> Result<Self> {
+        let config = ShellConfig::default();
+        let editor_config = RustyConfig::builder()
+            .edit_mode(Self::get_editmode(&config.edit_mode))
+            .max_history_size(config.history_size)?
+            .history_ignore_space(true)
+            .auto_add_history(true)
+            .build();
+
+        let editor = DefaultEditor::with_config(editor_config)?;
+        Ok(Shell { config, editor })
+    }
+
+    /// Instanciates the [Shell] with a custom config.
+    ///
+    /// # Example
+    /// ```
+    /// use fyra::{Shell, ShellConfig};
+    /// let config = ShellConfig {
+    ///     ps1: String::from("> "),
+    ///     ..ShellConfig::default()
+    /// };
+    /// let shell = Shell::new().with_config(config);
+    /// ```
+    pub fn with_config(mut self, config: ShellConfig) -> Self {
+        self.config = config;
+        self.editor
+            .set_edit_mode(Self::get_editmode(&self.config.edit_mode));
+
+        self
+    }
+
+    fn get_editmode(edit_mode: &EditMode) -> RustyEditMode {
+        match edit_mode {
+            EditMode::Vi => RustyEditMode::Vi,
+            EditMode::Emacs => RustyEditMode::Emacs,
+        }
     }
 }

@@ -14,12 +14,18 @@ impl Shell {
     /// let shell = Shell::default();
     /// shell.run("pwd");
     /// ```
-    pub fn run(&self, inp: &str) -> Result<ExitStatus> {
-        Command::new(inp)
-            .stdout(Stdio::inherit())
-            .stdin(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status()
-            .context(format!("Failed to execute {}", inp))
+    pub fn run(&self, inp: &str) -> Result<Option<ExitStatus>> {
+        if inp.trim().is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(
+            Command::new(inp)
+                .stdout(Stdio::inherit())
+                .stdin(Stdio::inherit())
+                .stderr(Stdio::inherit())
+                .status()
+                .context(format!("Failed to execute {}", inp))?,
+        ))
     }
 }
