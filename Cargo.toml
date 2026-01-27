@@ -1,0 +1,22 @@
+[package]
+name = "fyra"
+version = "0.1.0-dev"
+edition = "2024"
+authors = ["randomboi404 <admin@randomboi404.is-a.dev>"]
+description = "A feature-rich, high-performance shell implementation."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/randomboi404/fyra"
+readme = "README.md"
+keywords = ["shell", "terminal", "repl", "cli"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+anyhow = "1.0"
+smart-default = "0.7"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
