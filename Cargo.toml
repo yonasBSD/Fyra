@@ -12,6 +12,7 @@ categories = ["command-line-utilities"]
 
 [dependencies]
 anyhow = "1.0"
+brush-parser = "0.3.0"
 crossterm = "0.29.0"
 rustyline = "17.0.2"
 smart-default = "0.7"

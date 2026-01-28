@@ -15,10 +15,11 @@
 //! }
 //! ```
 
-mod executor;
+mod execution;
 mod input;
 
 use anyhow::Result;
+use execution::Executor;
 use rustyline::{
     Config as RustyConfig, DefaultEditor, EditMode as RustyEditMode, config::Configurer,
 };
@@ -77,7 +78,7 @@ impl Shell {
     pub fn new() -> Result<Self> {
         let config = ShellConfig::default();
         let editor_config = RustyConfig::builder()
-            .edit_mode(Self::get_editmode(&config.edit_mode))
+            .edit_mode(get_editmode(&config.edit_mode))
             .max_history_size(config.history_size)?
             .history_ignore_space(true)
             .auto_add_history(true)
@@ -101,15 +102,41 @@ impl Shell {
     pub fn with_config(mut self, config: ShellConfig) -> Self {
         self.config = config;
         self.editor
-            .set_edit_mode(Self::get_editmode(&self.config.edit_mode));
+            .set_edit_mode(get_editmode(&self.config.edit_mode));
 
         self
     }
 
-    fn get_editmode(edit_mode: &EditMode) -> RustyEditMode {
-        match edit_mode {
-            EditMode::Vi => RustyEditMode::Vi,
-            EditMode::Emacs => RustyEditMode::Emacs,
-        }
+    /// Executes a particular command.
+    ///
+    /// # Error
+    /// Returns an error if the input is invalid or
+    /// command fails to run
+    ///
+    /// # Example
+    /// ```
+    /// use fyra::Shell;
+    /// let mut shell = Shell::new();
+    /// let inp = "echo 'Hello World!'";
+    /// shell.run(&inp)?;
+    /// ```
+    pub fn run(&self, inp: &str) -> Result<()> {
+        let ast = execution::preprocess(inp)?;
+
+        let Some(ast) = ast else {
+            return Ok(());
+        };
+
+        let mut executor = Executor::new();
+        let _exit_code = executor.execute(ast)?;
+
+        Ok(())
+    }
+}
+
+fn get_editmode(edit_mode: &EditMode) -> RustyEditMode {
+    match edit_mode {
+        EditMode::Vi => RustyEditMode::Vi,
+        EditMode::Emacs => RustyEditMode::Emacs,
     }
 }

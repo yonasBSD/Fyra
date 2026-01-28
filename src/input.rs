@@ -13,12 +13,12 @@ impl Shell {
     /// # Example
     /// ```no_run
     /// use fyra::Shell;
-    /// let shell = Shell::new();
-    /// let input = shell::read_input()?;
+    /// let mut shell = Shell::new();
+    /// let input = shell.read_input()?;
     /// println!("Your input is: {}", input);
     /// ```
     pub fn read_input(&mut self) -> Result<String> {
-        Self::ensure_newline();
+        ensure_newline();
 
         let _ = io::stdout().flush();
         let readline = self
@@ -44,22 +44,22 @@ impl Shell {
     fn process_ps1(&self) -> Result<String> {
         Ok(format!("{}", self.config.ps1))
     }
+}
 
-    fn ensure_newline() {
-        if let Ok((cols, _)) = terminal::size() {
-            let mut stdout = io::stdout();
+fn ensure_newline() {
+    if let Ok((cols, _)) = terminal::size() {
+        let mut stdout = io::stdout();
 
-            // 1. Print the '⏎' symbol in inverted colors
-            // 2. Pad with (width - 1) spaces to force a wrap
-            // 3. Carriage return to start of next line
-            // 4. Clear the line we just landed on
-            let _ = write!(
-                stdout,
-                "\x1b[7m⏎\x1b[0m{:space$}\r\x1b[K",
-                "",
-                space = (cols as usize).saturating_sub(1)
-            );
-            let _ = stdout.flush();
-        }
+        // 1. Print the '⏎' symbol in inverted colors
+        // 2. Pad with (width - 1) spaces to force a wrap
+        // 3. Carriage return to start of next line
+        // 4. Clear the line we just landed on
+        let _ = write!(
+            stdout,
+            "\x1b[7m⏎\x1b[0m{:space$}\r\x1b[K",
+            "",
+            space = (cols as usize).saturating_sub(1)
+        );
+        let _ = stdout.flush();
     }
 }
