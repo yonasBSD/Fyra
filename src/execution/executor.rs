@@ -18,7 +18,7 @@ enum SpawnedProcess {
 // Represents a job running in background.
 struct BackgroundJob {
     handle: JoinHandle<i32>,
-    command: String,
+    _command: String,
 }
 
 pub(crate) struct Executor {
@@ -38,8 +38,6 @@ impl Executor {
 
     // Entry point for a parsed program.
     pub(crate) fn execute(&mut self, program: Program) -> Result<i32> {
-        self.poll_jobs()?;
-        
         for command in program.complete_commands {
             self.last_exit_code = self.execute_compound_list(command)?;
         }
@@ -55,10 +53,10 @@ impl Executor {
                 // Basic job handling
                 SeparatorOperator::Async => {
                     let job_id = self.spawn_background_job(and_or.clone())?;
-                    if self.is_interactive() {  
-                        println!("[{}] {}", job_id, and_or);  
+                    if self.is_interactive() {
+                        println!("[{}] {}", job_id, and_or);
                     }
-                    
+
                     result = 0; // Background jobs succeed initially
                 }
                 SeparatorOperator::Sequence => {
@@ -68,84 +66,84 @@ impl Executor {
         }
         Ok(result)
     }
-    
+
     // Spawns a background job via threading.
     // TODO: Refactor and store shell state properly.
     fn spawn_background_job(&mut self, and_or: AndOrList) -> Result<usize> {
         let job_id = self.next_job_id;
         self.next_job_id += 1;
-        
+
         let command = and_or.to_string();
-        
+
         let handle = thread::spawn(move || {
             let mut bg_executor = Executor::new();
             bg_executor.execute_and_or_list(and_or).unwrap_or(1)
         });
-        
+
         let job = BackgroundJob {
             handle,
-            command
+            _command: command,
         };
-        
+
         self.background_jobs.insert(job_id, job);
         Ok(job_id)
     }
-    
+
     // Waits for all background jobs to complete.
-    pub fn wait_for_jobs(&mut self) -> Result<()> {  
+    pub(crate) fn wait_for_jobs(&mut self) -> Result<()> {
         let is_interactive = self.is_interactive();
-        
-        for (job_id, job) in self.background_jobs.drain() {  
-            match job.handle.join() {  
-                Ok(exit_code) => {  
-                    if is_interactive {  
-                        println!("[{}] Done", job_id);  
-                    }  
-                }  
-                Err(_) => {  
-                    if is_interactive {  
-                        println!("[{}] Failed", job_id);  
-                    }  
-                }  
-            }  
-        }  
-        Ok(())  
-    }  
-    
-    // Checks if any background jobs are completed.
-    pub fn poll_jobs(&mut self) -> Result<()> {  
-        let mut completed_jobs = Vec::new();  
-          
-        for (job_id, job) in &self.background_jobs {  
-            if job.handle.is_finished() {  
-                completed_jobs.push(*job_id);  
-            }  
-        }  
-          
-        for job_id in completed_jobs {  
-            if let Some(job) = self.background_jobs.remove(&job_id) {  
-                match job.handle.join() {  
-                    Ok(exit_code) => {  
-                        if self.is_interactive() {  
-                            println!("[{}] Done", job_id);  
-                        }  
-                    }  
-                    Err(_) => {  
-                        if self.is_interactive() {  
-                            println!("[{}] Failed", job_id);  
-                        }  
-                    }  
-                }  
-            }  
-        }  
-          
-        Ok(())  
+
+        for (job_id, job) in self.background_jobs.drain() {
+            match job.handle.join() {
+                Ok(_exit_code) => {
+                    if is_interactive {
+                        println!("[{}] Done", job_id);
+                    }
+                }
+                Err(_) => {
+                    if is_interactive {
+                        println!("[{}] Failed", job_id);
+                    }
+                }
+            }
+        }
+        Ok(())
     }
-    
-    fn is_interactive(&self) -> bool {  
+
+    // Checks if any background jobs are completed.
+    pub(crate) fn poll_jobs(&mut self) -> Result<()> {
+        let mut completed_jobs = Vec::new();
+
+        for (job_id, job) in &self.background_jobs {
+            if job.handle.is_finished() {
+                completed_jobs.push(*job_id);
+            }
+        }
+
+        for job_id in completed_jobs {
+            if let Some(job) = self.background_jobs.remove(&job_id) {
+                match job.handle.join() {
+                    Ok(_exit_code) => {
+                        if self.is_interactive() {
+                            println!("[{}] Done", job_id);
+                        }
+                    }
+                    Err(_) => {
+                        if self.is_interactive() {
+                            println!("[{}] Failed", job_id);
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn is_interactive(&self) -> bool {
         // TODO: Check if shell is interactive instead of always returning true.
-        true  
-    }  
+        true
+    }
 
     // Handles && and || logic.
     fn execute_and_or_list(&mut self, and_or: AndOrList) -> Result<i32> {
@@ -296,8 +294,8 @@ fn resolve_words(mut simple: SimpleCommand) -> Vec<Word> {
     words
 }
 
-impl Drop for Executor {  
-    fn drop(&mut self) {  
-        let _ = self.wait_for_jobs();  
-    }  
+impl Drop for Executor {
+    fn drop(&mut self) {
+        let _ = self.wait_for_jobs();
+    }
 }

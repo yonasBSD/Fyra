@@ -127,6 +127,7 @@ impl Shell {
     /// shell.run(&inp)?;
     /// ```
     pub fn run(&mut self, inp: &str) -> Result<Option<i32>> {
+        self.executor.poll_jobs()?;
         let ast = execution::preprocess(inp)?;
 
         let Some(ast) = ast else {
