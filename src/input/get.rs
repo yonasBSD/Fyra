@@ -1,5 +1,6 @@
 use crate::Shell;
-use anyhow::{Context, Result};
+use crate::input::prompt;
+use anyhow::Result;
 use crossterm::terminal;
 use rustyline::error::ReadlineError;
 use std::io::{self, Write};
@@ -21,9 +22,9 @@ impl Shell {
         ensure_newline();
 
         let _ = io::stdout().flush();
-        let readline = self
-            .editor
-            .readline(&self.process_ps1().context("Invalid PS1!")?);
+
+        let expanded_prompt = prompt::expand_prompt(&self.config.ps1, &self.last_exit_code)?;
+        let readline = self.editor.readline(&expanded_prompt);
 
         match readline {
             Ok(line) => {
@@ -39,10 +40,6 @@ impl Shell {
             }
             Err(err) => Err(err.into()),
         }
-    }
-
-    fn process_ps1(&self) -> Result<String> {
-        Ok(format!("{}", self.config.ps1))
     }
 }
 

@@ -41,8 +41,7 @@ pub enum EditMode {
 #[derive(Clone, Default)]
 pub struct ShellConfig {
     /// The prompt string of the shell.
-    /// Default: `"$ "`
-    #[default("$ ")]
+    #[default(r"\[\e[31m\][\[\e[m\]\[\e[38;5;172m\]\u\[\e[m\]@\[\e[38;5;153m\]\h\[\e[m\] \[\e[38;5;214m\]\W\[\e[m\]\[\e[31m\]]\[\e[m\]\\$ ")]
     pub ps1: String,
 
     /// The maximum number of entries to store in history.
@@ -64,6 +63,7 @@ pub struct ShellConfig {
 pub struct Shell {
     config: ShellConfig,
     editor: DefaultEditor,
+    last_exit_code: i32,
 }
 
 impl Shell {
@@ -85,7 +85,11 @@ impl Shell {
             .build();
 
         let editor = DefaultEditor::with_config(editor_config)?;
-        Ok(Shell { config, editor })
+        Ok(Shell {
+            config,
+            editor,
+            last_exit_code: 0,
+        })
     }
 
     /// Instanciates the [Shell] with a custom config.
@@ -120,17 +124,18 @@ impl Shell {
     /// let inp = "echo 'Hello World!'";
     /// shell.run(&inp)?;
     /// ```
-    pub fn run(&self, inp: &str) -> Result<()> {
+    pub fn run(&mut self, inp: &str) -> Result<Option<i32>> {
         let ast = execution::preprocess(inp)?;
 
         let Some(ast) = ast else {
-            return Ok(());
+            return Ok(None);
         };
 
         let mut executor = Executor::new();
-        let _exit_code = executor.execute(ast)?;
+        let exit_code = executor.execute(ast)?;
 
-        Ok(())
+        self.last_exit_code = exit_code;
+        Ok(Some(exit_code))
     }
 }
 
