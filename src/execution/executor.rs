@@ -1,10 +1,13 @@
 use anyhow::{Context, Result};
 use brush_parser::ast::{
-    AndOrList, Command, CommandPrefixOrSuffixItem, CompoundListItem, Program, SimpleCommand, Word,
+    AndOrList, Command, CommandPrefixOrSuffixItem, CompoundListItem, Program, SeparatorOperator,
+    SimpleCommand, Word,
 };
+use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
 use std::process::{Child, Command as ProcessCommand, Stdio};
+use std::thread::{self, JoinHandle};
 
 // Represents a process that has been started but not yet finished.
 enum SpawnedProcess {
@@ -12,17 +15,31 @@ enum SpawnedProcess {
     Builtin(i32),
 }
 
+// Represents a job running in background.
+struct BackgroundJob {
+    handle: JoinHandle<i32>,
+    command: String,
+}
+
 pub(crate) struct Executor {
     last_exit_code: i32,
+    background_jobs: HashMap<usize, BackgroundJob>,
+    next_job_id: usize,
 }
 
 impl Executor {
     pub(crate) fn new() -> Self {
-        Self { last_exit_code: 0 }
+        Self {
+            last_exit_code: 0,
+            background_jobs: HashMap::new(),
+            next_job_id: 0,
+        }
     }
 
     // Entry point for a parsed program.
     pub(crate) fn execute(&mut self, program: Program) -> Result<i32> {
+        self.poll_jobs()?;
+        
         for command in program.complete_commands {
             self.last_exit_code = self.execute_compound_list(command)?;
         }
@@ -32,11 +49,103 @@ impl Executor {
     fn execute_compound_list(&mut self, list: brush_parser::ast::CompoundList) -> Result<i32> {
         let mut result = 0;
         for item in list.0 {
-            let CompoundListItem(and_or, _sep) = item;
-            result = self.execute_and_or_list(and_or)?;
+            let CompoundListItem(and_or, sep) = item;
+
+            match sep {
+                // Basic job handling
+                SeparatorOperator::Async => {
+                    let job_id = self.spawn_background_job(and_or.clone())?;
+                    if self.is_interactive() {  
+                        println!("[{}] {}", job_id, and_or);  
+                    }
+                    
+                    result = 0; // Background jobs succeed initially
+                }
+                SeparatorOperator::Sequence => {
+                    result = self.execute_and_or_list(and_or)?;
+                }
+            }
         }
         Ok(result)
     }
+    
+    // Spawns a background job via threading.
+    // TODO: Refactor and store shell state properly.
+    fn spawn_background_job(&mut self, and_or: AndOrList) -> Result<usize> {
+        let job_id = self.next_job_id;
+        self.next_job_id += 1;
+        
+        let command = and_or.to_string();
+        
+        let handle = thread::spawn(move || {
+            let mut bg_executor = Executor::new();
+            bg_executor.execute_and_or_list(and_or).unwrap_or(1)
+        });
+        
+        let job = BackgroundJob {
+            handle,
+            command
+        };
+        
+        self.background_jobs.insert(job_id, job);
+        Ok(job_id)
+    }
+    
+    // Waits for all background jobs to complete.
+    pub fn wait_for_jobs(&mut self) -> Result<()> {  
+        let is_interactive = self.is_interactive();
+        
+        for (job_id, job) in self.background_jobs.drain() {  
+            match job.handle.join() {  
+                Ok(exit_code) => {  
+                    if is_interactive {  
+                        println!("[{}] Done", job_id);  
+                    }  
+                }  
+                Err(_) => {  
+                    if is_interactive {  
+                        println!("[{}] Failed", job_id);  
+                    }  
+                }  
+            }  
+        }  
+        Ok(())  
+    }  
+    
+    // Checks if any background jobs are completed.
+    pub fn poll_jobs(&mut self) -> Result<()> {  
+        let mut completed_jobs = Vec::new();  
+          
+        for (job_id, job) in &self.background_jobs {  
+            if job.handle.is_finished() {  
+                completed_jobs.push(*job_id);  
+            }  
+        }  
+          
+        for job_id in completed_jobs {  
+            if let Some(job) = self.background_jobs.remove(&job_id) {  
+                match job.handle.join() {  
+                    Ok(exit_code) => {  
+                        if self.is_interactive() {  
+                            println!("[{}] Done", job_id);  
+                        }  
+                    }  
+                    Err(_) => {  
+                        if self.is_interactive() {  
+                            println!("[{}] Failed", job_id);  
+                        }  
+                    }  
+                }  
+            }  
+        }  
+          
+        Ok(())  
+    }
+    
+    fn is_interactive(&self) -> bool {  
+        // TODO: Check if shell is interactive instead of always returning true.
+        true  
+    }  
 
     // Handles && and || logic.
     fn execute_and_or_list(&mut self, and_or: AndOrList) -> Result<i32> {
@@ -151,7 +260,11 @@ impl Executor {
             }
             "exit" => {
                 let code = args.first().and_then(|s| s.parse().ok()).unwrap_or(0);
-                std::process::exit(code);
+                Ok(code + 1000)
+            }
+            "wait" => {
+                self.wait_for_jobs()?;
+                Ok(0)
             }
             "true" => Ok(0),
             "false" => Ok(1),
@@ -181,4 +294,10 @@ fn resolve_words(mut simple: SimpleCommand) -> Vec<Word> {
         }
     }
     words
+}
+
+impl Drop for Executor {  
+    fn drop(&mut self) {  
+        let _ = self.wait_for_jobs();  
+    }  
 }

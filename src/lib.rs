@@ -64,6 +64,7 @@ pub struct Shell {
     config: ShellConfig,
     editor: DefaultEditor,
     last_exit_code: i32,
+    executor: Executor,
 }
 
 impl Shell {
@@ -89,6 +90,7 @@ impl Shell {
             config,
             editor,
             last_exit_code: 0,
+            executor: Executor::new(),
         })
     }
 
@@ -131,8 +133,7 @@ impl Shell {
             return Ok(None);
         };
 
-        let mut executor = Executor::new();
-        let exit_code = executor.execute(ast)?;
+        let exit_code = self.executor.execute(ast)?;
 
         self.last_exit_code = exit_code;
         Ok(Some(exit_code))
