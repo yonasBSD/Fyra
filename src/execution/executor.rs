@@ -1,11 +1,10 @@
+use crate::execution::builtins::*;
 use anyhow::{Context, Result};
 use brush_parser::ast::{
     AndOrList, Command, CommandPrefixOrSuffixItem, CompoundListItem, Program, SeparatorOperator,
     SimpleCommand, Word,
 };
 use std::collections::HashMap;
-use std::env;
-use std::path::PathBuf;
 use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::thread::{self, JoinHandle};
 
@@ -22,6 +21,7 @@ struct BackgroundJob {
 }
 
 pub(crate) struct Executor {
+    builtins: HashMap<String, BuiltinFn>,
     last_exit_code: i32,
     background_jobs: HashMap<usize, BackgroundJob>,
     next_job_id: usize,
@@ -29,7 +29,19 @@ pub(crate) struct Executor {
 
 impl Executor {
     pub(crate) fn new() -> Self {
+        let builtins: HashMap<String, BuiltinFn> = HashMap::from([
+            ("true".to_string(), builtin_true as BuiltinFn),
+            ("false".to_string(), builtin_false as BuiltinFn),
+            ("exit".to_string(), builtin_exit as BuiltinFn),
+            ("wait".to_string(), builtin_wait as BuiltinFn),
+            ("cd".to_string(), builtin_cd as BuiltinFn),
+            ("which".to_string(), builtin_which as BuiltinFn),
+            ("set".to_string(), builtin_set as BuiltinFn),
+            ("unset".to_string(), builtin_unset as BuiltinFn),
+        ]);
+
         Self {
+            builtins,
             last_exit_code: 0,
             background_jobs: HashMap::new(),
             next_job_id: 0,
@@ -247,26 +259,9 @@ impl Executor {
     }
 
     fn run_builtin(&mut self, cmd_name: &str, args: &[String]) -> Result<i32> {
-        match cmd_name {
-            "cd" => {
-                let path = args
-                    .first()
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| PathBuf::from("."));
-                env::set_current_dir(path)?;
-                Ok(0)
-            }
-            "exit" => {
-                let code = args.first().and_then(|s| s.parse().ok()).unwrap_or(0);
-                Ok(code + 1000)
-            }
-            "wait" => {
-                self.wait_for_jobs()?;
-                Ok(0)
-            }
-            "true" => Ok(0),
-            "false" => Ok(1),
-            _ => Ok(127), // 127 signals not found
+        match self.builtins.get(cmd_name) {
+            Some(f) => f(self, args),
+            None => Ok(127), // 127 signals not found
         }
     }
 }

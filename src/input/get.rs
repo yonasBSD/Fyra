@@ -28,7 +28,7 @@ impl Shell {
 
         match readline {
             Ok(line) => {
-                return Ok(line);
+                Ok(line)
             }
             Err(ReadlineError::Interrupted) => {
                 println!("^C");
