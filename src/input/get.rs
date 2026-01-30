@@ -2,10 +2,10 @@ use crate::Shell;
 use crate::input::prompt;
 use crossterm::terminal;
 use miette::Diagnostic;
+use owo_colors::OwoColorize;
 use rustyline::error::ReadlineError;
 use std::io::{self, Write};
 use thiserror::Error;
-use owo_colors::OwoColorize;
 
 impl Shell {
     /// Reads the input from user and returns it as a String.

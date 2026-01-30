@@ -1,3 +1,4 @@
+use super::{ExecutionError, Executor};
 use brush_parser::word::{self, Parameter, ParameterExpr, SpecialParameter, WordPiece};
 use brush_parser::{ParseError, WordParseError};
 use brush_parser::{
@@ -7,9 +8,11 @@ use brush_parser::{
         CompoundList, Pipeline, Program, SimpleCommand, UnexpandedArithmeticExpr,
     },
 };
+use gag::BufferRedirect;
 use miette::{Diagnostic, SourceSpan};
 use std::collections::{BTreeMap, HashMap};
 use std::env;
+use std::io::Read;
 use thiserror::Error;
 use yash_arith::eval;
 use yash_arith::{Env as YashEnv, Error as YashError};
@@ -256,8 +259,26 @@ fn expand_parameter(expr: &ParameterExpr) -> Result<String, PreprocessError> {
     }
 }
 
-fn expand_command_substitution(_cmd: &str) -> Result<String, PreprocessError> {
-    todo!()
+fn expand_command_substitution(cmd: &str) -> Result<String, PreprocessError> {
+    let ast = preprocess(cmd)?;
+    let Some(ast) = ast else {
+        return Ok(String::new());
+    };
+
+    let Some(mut buf) = BufferRedirect::stdout().ok() else {
+        return Err(PreprocessError::GenericError(
+            "cannot capture stdout".to_string(),
+        ));
+    };
+
+    let mut sub_executor = Executor::new();
+    sub_executor.execute(ast)?;
+
+    let mut result = String::new();
+    buf.read_to_string(&mut result)
+        .map_err(|_| PreprocessError::GenericError("cannot read captured stdout".to_string()))?;
+
+    Ok(result.trim_end_matches('\n').to_string())
 }
 
 fn expand_arithmetic(expr: &UnexpandedArithmeticExpr) -> Result<String, PreprocessError> {
@@ -332,4 +353,14 @@ pub enum PreprocessError {
             <HashMap<String, String> as YashEnv>::AssignVariableError,
         >,
     ),
+
+    /// Errors encountered while executing subcommands.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    SubcommandExecutionError(#[from] ExecutionError),
+
+    /// Generic Errors.
+    #[error("{0}")]
+    #[diagnostic(code(shell::preprocess::generic_error))]
+    GenericError(String),
 }
