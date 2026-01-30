@@ -1,5 +1,5 @@
-use anyhow::Result;
 use fyra::Shell;
+use miette::Result;
 
 fn run(shell: &mut Shell) -> Result<i32> {
     let inp = shell.read_input()?;
@@ -19,7 +19,7 @@ fn main() -> Result<()> {
                 }
             }
             Err(err) => {
-                eprintln!("{}", err);
+                print!("{:?}", err);
             }
         }
     }

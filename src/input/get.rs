@@ -1,9 +1,10 @@
 use crate::Shell;
 use crate::input::prompt;
-use anyhow::Result;
 use crossterm::terminal;
+use miette::Diagnostic;
 use rustyline::error::ReadlineError;
 use std::io::{self, Write};
+use thiserror::Error;
 
 impl Shell {
     /// Reads the input from user and returns it as a String.
@@ -18,7 +19,7 @@ impl Shell {
     /// let input = shell.read_input()?;
     /// println!("Your input is: {}", input);
     /// ```
-    pub fn read_input(&mut self) -> Result<String> {
+    pub fn read_input(&mut self) -> Result<String, InputError> {
         ensure_newline();
 
         let _ = io::stdout().flush();
@@ -27,9 +28,7 @@ impl Shell {
         let readline = self.editor.readline(&expanded_prompt);
 
         match readline {
-            Ok(line) => {
-                Ok(line)
-            }
+            Ok(line) => Ok(line),
             Err(ReadlineError::Interrupted) => {
                 println!("^C");
                 Ok(String::new())
@@ -59,4 +58,18 @@ fn ensure_newline() {
         );
         let _ = stdout.flush();
     }
+}
+
+/// Error enum for errors encountered during input.
+#[derive(Error, Debug, Diagnostic)]
+pub enum InputError {
+    /// Errors encountered while reading the input.
+    #[error("io error: {0}")]
+    #[diagnostic(code(shell::input_error))]
+    ReadlineError(#[from] ReadlineError),
+
+    /// Errors encountered while processing the prompt string.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    PromptStringError(#[from] super::prompt::PromptStringError),
 }

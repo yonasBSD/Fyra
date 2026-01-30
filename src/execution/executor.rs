@@ -1,20 +1,21 @@
 use crate::execution::builtins::*;
-use anyhow::{Context, Result};
 use brush_parser::ast::{
     AndOrList, Command, CommandPrefixOrSuffixItem, CompoundListItem, Program, SeparatorOperator,
     SimpleCommand, Word,
 };
+use miette::Diagnostic;
 use std::collections::HashMap;
 use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::thread::{self, JoinHandle};
+use thiserror::Error;
 
-// Represents a process that has been started but not yet finished.
+type Result<T> = std::result::Result<T, ExecutionError>;
+
 enum SpawnedProcess {
     External(Child),
     Builtin(i32),
 }
 
-// Represents a job running in background.
 struct BackgroundJob {
     handle: JoinHandle<i32>,
     _command: String,
@@ -48,7 +49,6 @@ impl Executor {
         }
     }
 
-    // Entry point for a parsed program.
     pub(crate) fn execute(&mut self, program: Program) -> Result<i32> {
         for command in program.complete_commands {
             self.last_exit_code = self.execute_compound_list(command)?;
@@ -62,14 +62,13 @@ impl Executor {
             let CompoundListItem(and_or, sep) = item;
 
             match sep {
-                // Basic job handling
                 SeparatorOperator::Async => {
                     let job_id = self.spawn_background_job(and_or.clone())?;
                     if self.is_interactive() {
                         println!("[{}] {}", job_id, and_or);
                     }
 
-                    result = 0; // Background jobs succeed initially
+                    result = 0;
                 }
                 SeparatorOperator::Sequence => {
                     result = self.execute_and_or_list(and_or)?;
@@ -79,8 +78,6 @@ impl Executor {
         Ok(result)
     }
 
-    // Spawns a background job via threading.
-    // TODO: Refactor and store shell state properly.
     fn spawn_background_job(&mut self, and_or: AndOrList) -> Result<usize> {
         let job_id = self.next_job_id;
         self.next_job_id += 1;
@@ -101,7 +98,6 @@ impl Executor {
         Ok(job_id)
     }
 
-    // Waits for all background jobs to complete.
     pub(crate) fn wait_for_jobs(&mut self) -> Result<()> {
         let is_interactive = self.is_interactive();
 
@@ -122,7 +118,6 @@ impl Executor {
         Ok(())
     }
 
-    // Checks if any background jobs are completed.
     pub(crate) fn poll_jobs(&mut self) -> Result<()> {
         let mut completed_jobs = Vec::new();
 
@@ -153,11 +148,9 @@ impl Executor {
     }
 
     fn is_interactive(&self) -> bool {
-        // TODO: Check if shell is interactive instead of always returning true.
         true
     }
 
-    // Handles && and || logic.
     fn execute_and_or_list(&mut self, and_or: AndOrList) -> Result<i32> {
         let mut result = self.execute_pipeline(and_or.first)?;
 
@@ -175,7 +168,6 @@ impl Executor {
         Ok(result)
     }
 
-    // Handles both single commands and multi stage pipes.
     fn execute_pipeline(&mut self, pipeline: brush_parser::ast::Pipeline) -> Result<i32> {
         let mut children: Vec<Child> = Vec::new();
         let mut prev_stdout: Option<Stdio> = None;
@@ -186,7 +178,6 @@ impl Executor {
         for (i, command_node) in pipeline.seq.into_iter().enumerate() {
             let is_last = i == pipeline_len - 1;
 
-            // Setup I/O: Use the pipe from the previous command or the shell's stdin.
             let stdin = prev_stdout.take().unwrap_or_else(Stdio::inherit);
             let stdout = if is_last {
                 Stdio::inherit()
@@ -194,17 +185,14 @@ impl Executor {
                 Stdio::piped()
             };
 
-            // Resolve to a SimpleCommand
             let simple = match command_node {
                 Command::Simple(s) => s,
                 _ => unimplemented!("Only simple commands supported in pipes"),
             };
 
-            // Dispatch: Builtin vs External
             match self.spawn_command(simple, stdin, stdout)? {
                 SpawnedProcess::External(mut child) => {
                     if !is_last {
-                        // Capture stdout handle for the next command in the pipe.
                         if let Some(out) = child.stdout.take() {
                             prev_stdout = Some(Stdio::from(out));
                         }
@@ -214,22 +202,19 @@ impl Executor {
                 }
                 SpawnedProcess::Builtin(code) => {
                     last_builtin_status = Some(code);
-                    prev_stdout = None; // Simplification: builtins break the pipe.
+                    prev_stdout = None;
                 }
             }
         }
 
-        // Wait for all processes to finish to avoid zombies.
         let mut final_code = 0;
         for mut child in children {
             final_code = child.wait()?.code().unwrap_or(0);
         }
 
-        // If the last thing executed was a builtin, use its code.
         Ok(last_builtin_status.unwrap_or(final_code))
     }
 
-    // Decides if a command is a builtin or needs to be spawned as a process.
     fn spawn_command(
         &mut self,
         command: SimpleCommand,
@@ -240,33 +225,32 @@ impl Executor {
         let cmd_name = words.first().map(|word| word.flatten()).unwrap_or_default();
         let args: Vec<String> = words.iter().skip(1).map(|word| word.flatten()).collect();
 
-        // Try builtins first.
         let code = self.run_builtin(&cmd_name, &args)?;
         if code != 127 {
             return Ok(SpawnedProcess::Builtin(code));
         }
 
-        // Spawn external process.
         let child = ProcessCommand::new(&cmd_name)
             .args(args)
             .stdin(stdin)
             .stdout(stdout)
             .stderr(Stdio::inherit())
             .spawn()
-            .context(format!("Failed to spawn {}", cmd_name))?;
+            .map_err(|_| ExecutionError::NotFound(cmd_name))?;
 
         Ok(SpawnedProcess::External(child))
     }
 
     fn run_builtin(&mut self, cmd_name: &str, args: &[String]) -> Result<i32> {
+        let src = cmd_name.to_string() + " " + &args.join(" ");
+
         match self.builtins.get(cmd_name) {
-            Some(f) => f(self, args),
-            None => Ok(127), // 127 signals not found
+            Some(f) => Ok(f(self, args, src)?),
+            None => Ok(127),
         }
     }
 }
 
-// Helper to extract words from the AST into a flat list.
 fn resolve_words(mut simple: SimpleCommand) -> Vec<Word> {
     let mut words = Vec::new();
     if let Some(prefix) = simple.prefix.take() {
@@ -293,4 +277,22 @@ impl Drop for Executor {
     fn drop(&mut self) {
         let _ = self.wait_for_jobs();
     }
+}
+
+/// Error enum for errors encountered during execution.
+#[derive(Error, Diagnostic, Debug)]
+pub enum ExecutionError {
+    /// Errors encounteres due to i/o errors.
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+
+    /// Errors encountered while executing builtin functions.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Builtin(#[from] BuiltinFnError),
+
+    /// Error implying that the command was not found.
+    #[error("command not found: {0}")]
+    #[diagnostic(code(shell::execution::cmd_not_found))]
+    NotFound(String),
 }

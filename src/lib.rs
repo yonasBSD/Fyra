@@ -18,12 +18,16 @@
 mod execution;
 mod input;
 
-use anyhow::Result;
+pub use execution::{BuiltinFnError, ExecutionError, PreprocessError};
+pub use input::InputError;
+
 use execution::Executor;
+use miette::{Diagnostic, Result};
 use rustyline::{
     Config as RustyConfig, DefaultEditor, EditMode as RustyEditMode, config::Configurer,
 };
 use smart_default::SmartDefault as Default;
+use thiserror::Error;
 
 /// Editing mode setting for the shell.
 ///
@@ -76,7 +80,7 @@ impl Shell {
     /// use fyra::Shell;
     /// let shell = Shell::new();
     /// ```
-    pub fn new() -> Result<Self> {
+    pub fn new() -> Result<Self, input::get::InputError> {
         let config = ShellConfig::default();
         let editor_config = RustyConfig::builder()
             .edit_mode(get_editmode(&config.edit_mode))
@@ -126,7 +130,7 @@ impl Shell {
     /// let inp = "echo 'Hello World!'";
     /// shell.run(&inp)?;
     /// ```
-    pub fn run(&mut self, inp: &str) -> Result<Option<i32>> {
+    pub fn run(&mut self, inp: &str) -> Result<Option<i32>, ShellError> {
         self.executor.poll_jobs()?;
         let ast = execution::preprocess(inp)?;
 
@@ -146,4 +150,31 @@ fn get_editmode(edit_mode: &EditMode) -> RustyEditMode {
         EditMode::Vi => RustyEditMode::Vi,
         EditMode::Emacs => RustyEditMode::Emacs,
     }
+}
+
+/// The top level error type for the Shell.
+///
+/// This enum aggregates errors from different stages of Shell lifecycle:
+/// reading input, preprocessing input and execution
+#[derive(Error, Diagnostic, Debug)]
+pub enum ShellError {
+    /// Errors encountered while reading the input.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    InputError(#[from] InputError),
+
+    /// Errors encountered while preprocessing (parsing, expanding env, etc) the input.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    PreprocessError(#[from] PreprocessError),
+
+    /// Errors encountered during execution.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    ExecutionError(#[from] ExecutionError),
+
+    /// Errors encountered while executing builtin commands.
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    BuiltinFnError(#[from] BuiltinFnError),
 }

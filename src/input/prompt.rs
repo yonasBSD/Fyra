@@ -1,9 +1,10 @@
-use anyhow::Result;
 use chrono::Local;
+use miette::Diagnostic;
 use nix::libc;
 use std::env;
+use thiserror::Error;
 
-pub fn expand_prompt(prompt: &str, last_exit_code: &i32) -> Result<String> {
+pub fn expand_prompt(prompt: &str, last_exit_code: &i32) -> Result<String, PromptStringError> {
     // TODO: Remove whoami crate dependency
     let username = whoami::username();
     let hostname_full = whoami::hostname();
@@ -123,4 +124,32 @@ pub fn expand_prompt(prompt: &str, last_exit_code: &i32) -> Result<String> {
     }
 
     Ok(out)
+}
+
+/// Error enum for errors encountered while processing the prompt string.
+#[derive(Error, Debug, Diagnostic)]
+pub enum PromptStringError {
+    /// Errors indicating failure of getting the current working directory.
+    #[error("failed to get current working directory")]
+    #[diagnostic(
+        code(shell::prompt::cwd_unavailable),
+        help("Does the current working directory still exist and is readable?")
+    )]
+    CwdError(#[from] std::io::Error),
+
+    /// Errors indicating unset environment variables.
+    #[error("environment variable not found: {0}")]
+    #[diagnostic(
+        code(shell::prompt::env_missing),
+        help("Make sure that the environment variable {0} is set.")
+    )]
+    EnvVarMissing(String),
+
+    /// Errors indicating invalid prompt string.
+    #[error("invalid octal escape sequence in prompt")]
+    #[diagnostic(
+        code(shell::prompt::invalid_octal),
+        help("Make sure your prompt string is a valid UTF-8 with valid escape sequences.")
+    )]
+    InvalidOctal,
 }
