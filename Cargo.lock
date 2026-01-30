@@ -385,6 +385,7 @@ dependencies = [
  "dirs",
  "miette",
  "nix 0.31.1",
+ "owo-colors",
  "rustyline",
  "smart-default",
  "thiserror",

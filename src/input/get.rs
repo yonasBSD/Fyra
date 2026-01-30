@@ -5,6 +5,7 @@ use miette::Diagnostic;
 use rustyline::error::ReadlineError;
 use std::io::{self, Write};
 use thiserror::Error;
+use owo_colors::OwoColorize;
 
 impl Shell {
     /// Reads the input from user and returns it as a String.
@@ -30,11 +31,11 @@ impl Shell {
         match readline {
             Ok(line) => Ok(line),
             Err(ReadlineError::Interrupted) => {
-                println!("^C");
+                println!("{}", "^C".green().bold());
                 Ok(String::new())
             }
             Err(ReadlineError::Eof) => {
-                println!("Exiting...");
+                println!("{}", "Exiting...".red().bold());
                 std::process::exit(0);
             }
             Err(err) => Err(err.into()),
