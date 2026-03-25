@@ -25,7 +25,8 @@ impl Shell {
 
         let _ = io::stdout().flush();
 
-        let expanded_prompt = prompt::expand_prompt(&self.config.ps1, &self.last_exit_code)?;
+        let ps1 = std::env::var("PS1").unwrap_or_else(|_| self.config.ps1.clone());
+        let expanded_prompt = prompt::expand_prompt(&ps1, &self.last_exit_code)?;
         let readline = self.editor.readline(&expanded_prompt);
 
         match readline {
