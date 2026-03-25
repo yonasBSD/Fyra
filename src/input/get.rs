@@ -16,9 +16,10 @@ impl Shell {
     /// # Example
     /// ```no_run
     /// use fyra::Shell;
-    /// let mut shell = Shell::new();
+    /// let mut shell = Shell::new()?;
     /// let input = shell.read_input()?;
     /// println!("Your input is: {}", input);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn read_input(&mut self) -> Result<String, InputError> {
         ensure_newline();

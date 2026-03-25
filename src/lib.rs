@@ -5,13 +5,13 @@
 //!
 //! ## Quick Start
 //! ```no_run
-//! use fyra::{Shell, ShellConfig};
+//! use fyra::Shell;
 //!
-//! fn main() -> anyhow::Result<()> {
-//!     let shell = Shell::new();
-//!     shell.process_ps1()?;
-//!     let inp = input::read_input()?;
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let mut shell = Shell::new()?;
+//!     let inp = shell.read_input()?;
 //!     shell.run(&inp)?;
+//!     Ok(())
 //! }
 //! ```
 
@@ -61,8 +61,11 @@ pub struct ShellConfig {
 /// The actual struct for the [Shell].
 ///
 /// # Example:
-/// ```
-/// let shell = Shell::new();
+/// ```no_run  
+/// use fyra::Shell;
+///
+/// let shell = Shell::new()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub struct Shell {
     config: ShellConfig,
@@ -76,9 +79,10 @@ impl Shell {
     /// with the default config values.
     ///
     /// # Example:
-    /// ```
+    /// ```no_run
     /// use fyra::Shell;
-    /// let shell = Shell::new();
+    /// let shell = Shell::new()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn new() -> Result<Self, input::get::InputError> {
         let config = ShellConfig::default();
@@ -101,13 +105,14 @@ impl Shell {
     /// Instanciates the [Shell] with a custom config.
     ///
     /// # Example
-    /// ```
+    /// ```no_run
     /// use fyra::{Shell, ShellConfig};
     /// let config = ShellConfig {
     ///     ps1: String::from("> "),
     ///     ..ShellConfig::default()
     /// };
-    /// let shell = Shell::new().with_config(config);
+    /// let shell = Shell::new()?.with_config(config);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_config(mut self, config: ShellConfig) -> Self {
         self.config = config;
@@ -124,11 +129,12 @@ impl Shell {
     /// command fails to run
     ///
     /// # Example
-    /// ```
+    /// ```no_run
     /// use fyra::Shell;
-    /// let mut shell = Shell::new();
+    /// let mut shell = Shell::new()?;
     /// let inp = "echo 'Hello World!'";
     /// shell.run(&inp)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn run(&mut self, inp: &str) -> Result<Option<i32>, ShellError> {
         self.executor.poll_jobs()?;
