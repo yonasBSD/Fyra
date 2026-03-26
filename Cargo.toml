@@ -24,7 +24,7 @@ smart-default = "0.7"
 thiserror = "2.0.18"
 unescape = "0.1.0"
 which = "8.0.0"
-whoami = "0.9"
+whoami = "1.5"
 yash-arith = "0.2.2"
 
 [profile.release]
